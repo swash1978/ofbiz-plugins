@@ -74,7 +74,7 @@ public class MrpPeggingTests {
     private static DemandPlan plan(SupplyOrder... levels) {
         return new DemandPlan("FG", BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, false, false,
                 new Binding(null, null), new LinkedList<>(List.of(levels)), new LinkedList<>(),
-                UtilMisc.toMap("SUB", "FG", "RAW", "SUB"));
+                UtilMisc.toMap("SUB", "FG", "RAW", "SUB"), null);
     }
 
     private static Map<String, String> requirements(String... productAndRequirement) {
