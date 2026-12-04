@@ -62,6 +62,8 @@ public final class MrpDemandPriority {
             "SALES_ORDER_SHIP", Demand.PRIORITY_SALES_ORDER,
             "MANUF_ORDER_REQ", Demand.PRIORITY_PRODUCTION_RUN,
             "INTERNAL_REQ_REQ", Demand.PRIORITY_INTERNAL_REQUIREMENT,
+            "INV_XFER_REQ", Demand.PRIORITY_TRANSFER_OUT,
+            "TRANSFER_REQ_REQ", Demand.PRIORITY_TRANSFER_REQ,
             "REQUIRED_MRP", Demand.PRIORITY_SAFETY_STOCK,
             "SALES_FORECAST", Demand.PRIORITY_FORECAST);
     /** The class of the MRP event types a rule may rank. */

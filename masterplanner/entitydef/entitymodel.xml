@@ -32,7 +32,8 @@ under the License.
 
          The demand is named by its MRP event type and whichever identity applies to it: a sales order item in a
          ship group, a production run whose components it needs, an approved requirement whose components it
-         needs, or a sales forecast line. Minimum stock needs no identity: its type, REQUIRED_MRP, says it.
+         needs, a transfer requirement on the facility as its source, or a sales forecast line. Minimum stock needs
+         no identity: its type, REQUIRED_MRP, says it.
          ================================================================================================ -->
     <entity entity-name="RequirementPegging" package-name="org.apache.ofbiz.manufacturing.mrp"
             title="A demand a requirement proposed by MRP serves, and how that demand fared">
@@ -44,7 +45,7 @@ under the License.
         <field name="shipGroupSeqId" type="id"><description>For a sales order demand: the ship group, since an order item is planned per ship group.</description></field>
         <field name="orderItemSeqId" type="id"><description>For a sales order demand: the order item.</description></field>
         <field name="workEffortId" type="id"><description>For the components of a production run: the production run.</description></field>
-        <field name="fromRequirementId" type="id"><description>For the components of an approved requirement: that requirement.</description></field>
+        <field name="fromRequirementId" type="id"><description>For the components of an approved requirement, or a transfer requirement planned at its source: that requirement.</description></field>
         <field name="salesForecastId" type="id"><description>For a sales forecast demand: the forecast.</description></field>
         <field name="salesForecastDetailId" type="id"><description>For a sales forecast demand: the forecast line.</description></field>
         <field name="parentRequirementId" type="id"><description>The requirement one bill of materials level up, for the same demand in the same run; when the level above is not stocked at the facility, the nearest stocked level above it. Empty at the demand's own product.</description></field>
@@ -100,7 +101,7 @@ under the License.
         <field name="peggingSeqId" type="id"/>
         <field name="constraintSeqId" type="id"/>
         <field name="constraintReasonEnumId" type="id"><description>FK to Enumeration (MRP_CONSTRAINT): what held the demand back at this level - something that limited the quantity when it is short, otherwise something that made it late.</description></field>
-        <field name="constraintProductId" type="id"><description>The product the constraint is about: the level made on a work center, the component that could not be had or came late, the product shipped.</description></field>
+        <field name="constraintProductId" type="id"><description>The product the constraint is about: the level made on a work center, the component that could not be had or came late, the product shipped or transferred.</description></field>
         <field name="constraintFixedAssetId" type="id"><description>The work center, for a capacity or calendar constraint.</description></field>
         <field name="constraintCalendarId" type="id"><description>The calendar: the work center's for a capacity or calendar constraint, SUPPLIER for a lead time, the one the days to ship were walked through for shipping.</description></field>
         <field name="isPrimary" type="indicator"><description>Y on the one row, among all of a demand's pegging in a run, that is the planner's main constraint for the demand.</description></field>
@@ -220,6 +221,67 @@ under the License.
         </relation>
     </entity>
 
+    <entity entity-name="FacilityGroupAssoc" package-name="org.apache.ofbiz.product.facility" title="Which facility groups may source from which">
+        <description>A supply lane between two facility groups: every member of the destination group may draw on every
+            member of the source group, in the source group's member order. The two may be the same group, which makes
+            its members peers. Direction is source-first, matching FacilityAssoc and InventoryTransfer.</description>
+        <field name="facilityGroupId" type="id"><description>The supplying (source) group.</description></field>
+        <field name="facilityGroupIdTo" type="id"><description>The replenished (destination) group.</description></field>
+        <field name="facilityGroupAssocTypeId" type="id"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time"/>
+        <field name="sequenceNum" type="numeric"><description>Lane priority among the lanes into a destination group; lanes sharing a number form one tier.</description></field>
+        <prim-key field="facilityGroupId"/>
+        <prim-key field="facilityGroupIdTo"/>
+        <prim-key field="facilityGroupAssocTypeId"/>
+        <prim-key field="fromDate"/>
+        <relation type="one" fk-name="FACGRPASSOC_FROM" title="From" rel-entity-name="FacilityGroup">
+            <key-map field-name="facilityGroupId"/>
+        </relation>
+        <relation type="one" fk-name="FACGRPASSOC_TO" title="To" rel-entity-name="FacilityGroup">
+            <key-map field-name="facilityGroupIdTo" rel-field-name="facilityGroupId"/>
+        </relation>
+        <relation type="one" fk-name="FACGRPASSOC_TYPE" rel-entity-name="FacilityGroupAssocType">
+            <key-map field-name="facilityGroupAssocTypeId"/>
+        </relation>
+        <index name="FACGRPASSOC_TO_IDX">
+            <index-field name="facilityGroupIdTo"/>
+        </index>
+    </entity>
+
+    <entity entity-name="FacilityGroupAssocType" package-name="org.apache.ofbiz.product.facility" title="Kind of association between two facility groups">
+        <field name="facilityGroupAssocTypeId" type="id"/>
+        <field name="description" type="description"/>
+        <prim-key field="facilityGroupAssocTypeId"/>
+    </entity>
+
+    <entity entity-name="FacilityAssoc" package-name="org.apache.ofbiz.product.facility" title="Transit between two facilities, and the lanes of a facility no group lane reaches">
+        <description>One direction of one facility pair. Its transitTime is the carriage time MRP uses for the pair,
+            whatever allowed it; empty, or no row, means zero. It is also a supply lane in its own right, ranked by
+            sequenceNum, but only for a destination no FacilityGroupAssoc lane reaches.</description>
+        <field name="facilityId" type="id"><description>The supplying (source) facility.</description></field>
+        <field name="facilityIdTo" type="id"><description>The replenished (destination) facility.</description></field>
+        <field name="facilityAssocTypeId" type="id"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time"/>
+        <field name="sequenceNum" type="numeric"><description>Rank when the row serves as a lane.</description></field>
+        <field name="transitTime" type="numeric"><description>Whole days of carriage in this direction, exclusive of the
+            source's own days-to-ship. Empty means zero.</description></field>
+        <prim-key field="facilityId"/>
+        <prim-key field="facilityIdTo"/>
+        <prim-key field="facilityAssocTypeId"/>
+        <prim-key field="fromDate"/>
+        <relation type="one" fk-name="FACASSOC_FAC" title="From" rel-entity-name="Facility">
+            <key-map field-name="facilityId"/>
+        </relation>
+        <relation type="one" fk-name="FACASSOC_FACTO" title="To" rel-entity-name="Facility">
+            <key-map field-name="facilityIdTo" rel-field-name="facilityId"/>
+        </relation>
+        <relation type="one" fk-name="FACASSOC_TYPE" rel-entity-name="FacilityAssocType">
+            <key-map field-name="facilityAssocTypeId"/>
+        </relation>
+    </entity>
+
     <!-- ================ Fields, relations and indexes added to stock entities ================ -->
 
     <extend-entity entity-name="MrpEventType">
@@ -233,6 +295,8 @@ under the License.
     <extend-entity entity-name="MrpEvent">
         <!-- Marks which MRP mode (Constrained/Unconstrained) produced this planned event. -->
         <field name="mrpModeEnumId" type="id"><description>FK to Enumeration (MRP_MODE): the mode that generated this event.</description></field>
+        <field name="facilityIdFrom" type="id"><description>For inter-facility transfer events, the SOURCE facility
+            supplying this receipt. Null for every other event type.</description></field>
     </extend-entity>
 
     <extend-entity entity-name="Requirement">
@@ -246,6 +310,11 @@ under the License.
         <field name="facilityGroupId" type="id"><description>The Facility Group whose MRP run proposed this requirement, when it was
             proposed while planning a member of a Facility Group run; empty for a single-facility run and for requirements not proposed
             by MRP. It lets all the requirements of one group run be found together.</description></field>
+        <field name="facilityIdFrom" type="id"><description>For a TRANSFER_REQUIREMENT, the SOURCE facility asked to supply
+            it. facilityId keeps its usual meaning - the facility the requirement is raised FOR. Null for every other type.</description></field>
+        <field name="isXferResidual" type="indicator"><description>Y on a transfer requirement that asks its source to plan
+            the quantity - the remainder the lanes could not cover, sent to a source by MRS_XFER_RESID_ENUM - rather than to
+            give surplus it already holds.</description></field>
         <relation type="one" fk-name="REQ_MRPRULE" rel-entity-name="MrpRule">
             <key-map field-name="mrpRuleId"/>
         </relation>
@@ -262,6 +331,12 @@ under the License.
         <!-- Finding every requirement a Facility Group run proposed, whichever member it was planned for. -->
         <index name="REQ_FACGRP_IDX">
             <index-field name="facilityGroupId"/>
+        </index>
+        <!-- The supplying facility's own run collects its outbound obligations by this column. -->
+        <index name="REQ_XFER_FROM_IDX">
+            <index-field name="facilityIdFrom"/>
+            <index-field name="statusId"/>
+            <index-field name="requirementTypeId"/>
         </index>
     </extend-entity>
 
@@ -280,9 +355,20 @@ under the License.
              of its own. Read only in a run of this very group: a facility never inherits a rule from a group it is not
              being run with. -->
         <field name="defaultMrpRuleId" type="id"><description>FK to MrpRule: in a Constrained MRP run of this facility group, the planning rule of a member that has no default rule of its own and for which no rule is picked. Not read in any other run.</description></field>
+        <field name="facilityGroupLevel" type="numeric"><description>Where the group sits in the supply network: 0 is the
+            most upstream. Sets the order a group run plans its members in, highest first, and which lanes are allowed.
+            Empty for a group that is not part of the network's shape.</description></field>
         <relation type="one" fk-name="FACGRP_MRPRULE" title="Default" rel-entity-name="MrpRule">
             <key-map field-name="defaultMrpRuleId" rel-field-name="mrpRuleId"/>
         </relation>
+    </extend-entity>
+
+    <extend-entity entity-name="ProductFacilityAssoc">
+        <!-- Lane lookups run destination-first: "which facilities supply the one I am planning". -->
+        <index name="PRFACASSOC_TO_IDX">
+            <index-field name="facilityIdTo"/>
+            <index-field name="productId"/>
+        </index>
     </extend-entity>
 
 </entitymodel>
